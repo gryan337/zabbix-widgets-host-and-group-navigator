@@ -31,12 +31,15 @@
 			{
 				"type": "_hostgroupids"
 			}
-
 		]
 	},
 	"actions": {
 		"widget.hostandgrpnavigatorrme.view": {
 			"class": "WidgetView"
+		},
+		"widget.hostandgrpnavigatorrme.selection": {
+			"class": "SelectionStore",
+			"layout": "layout.json"
 		}
 	},
 	"assets": {

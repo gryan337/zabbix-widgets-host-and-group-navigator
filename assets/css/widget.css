@@ -1,199 +1,467 @@
 :root {
-    --autocomplete-bg-dark: #2b2b2b;
-    --autocomplete-bg-light: #ffffff;
-    --autocomplete-color-dark: #ffffff;
-    --autocomplete-color-light: #000000;
-    --autocomplete-hover-dark: #383838;
-    --autocomplete-hover-light: #ccecfe;
-    --span-hover-bg-dark: rgba(91, 192, 190, 0.2);
-    --span-hover-color-dark: #5bc0be;
-    --span-hover-bg-light: rgba(91, 192, 190, 0.1);
-    --span-hover-color-light: #328382;
-    --span-hover-bg-hc-dark: rgba(255, 255, 255, 0.2);
-    --span-hover-color-hc-dark: #ffffff;
-    --span-hover-bg-hc-light: rgba(0, 0, 0, 0.1);
-    --span-hover-color-hc-light: #000000;
+  --span-hover-bg-dark: rgba(91, 192, 190, 0.2);
+  --span-hover-color-dark: #5bc0be;
+  --span-hover-bg-light: rgba(91, 192, 190, 0.1);
+  --span-hover-color-light: #328382;
+  --span-hover-bg-hc-dark: rgba(255, 255, 255, 0.2);
+  --span-hover-color-hc-dark: #ffffff;
+  --span-hover-bg-hc-light: rgba(0, 0, 0, 0.1);
+  --span-hover-color-hc-light: #000000
+}
+
+/* --- family theme palette (values byte-identical across RME modules) ---------------
+   Family slot set with the module prefix --rme-hgn-*. Values are byte-identical across the RME modules;
+   the un-attributed html block carries the blue-theme values so an unknown theme degrades to
+   light. Scoped on html (not the widget wrapper) deliberately: this widget's shared chrome lives
+   outside the widget body - the header-pin popover mounts in the dashboard filter bar and the
+   search dropdown is a body-level fixed popup - so the wrapper is not an ancestor of the styled
+   nodes. The per-prefix names keep the root-scoped palettes collision-free across the family. */
+
+html {
+  --rme-hgn-bg: #ffffff;
+  --rme-hgn-border: #dfe4e7;
+  --rme-hgn-fg: #1f2c33;
+  --rme-hgn-fg-secondary: #5b707c;
+  --rme-hgn-select: #1f65f1;
+  --rme-hgn-select-halo: rgba(255, 255, 255, 0.9);
+  --rme-hgn-hover-bg: #e0f7ff;
+  --rme-hgn-btn-hover-fg: #ffffff;
+  --rme-hgn-btn-hover-bg: #02659f;
+  --rme-hgn-ring: rgba(30, 135, 227, 0.35);
+  --rme-hgn-boundary: rgba(0, 0, 0, 0.55);
+  --rme-hgn-chip-bg: #ebeef0;
+  --rme-hgn-popup-bg: #ffffff;
+  --rme-hgn-popup-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+  --rme-hgn-scroll-thumb: #94a3b0;
+  --rme-hgn-scroll-thumb-hover: #6b7a87;
+  --rme-hgn-primary: #d9a500;
+}
+
+html[theme="dark-theme"] {
+  --rme-hgn-bg: #2b2b2b;
+  --rme-hgn-border: #454545;
+  --rme-hgn-fg: #f2f2f2;
+  --rme-hgn-fg-secondary: #8fa6b3;
+  --rme-hgn-select: #4796ff;
+  --rme-hgn-select-halo: rgba(255, 255, 255, 0.9);
+  --rme-hgn-hover-bg: #3a3a3a;
+  --rme-hgn-btn-hover-fg: #f2f2f2;
+  --rme-hgn-btn-hover-bg: #5e737e;
+  --rme-hgn-ring: rgba(30, 135, 227, 0.35);
+  --rme-hgn-boundary: rgba(255, 255, 255, 0.45);
+  --rme-hgn-chip-bg: #3a3a3a;
+  --rme-hgn-popup-bg: #1f1f1f;
+  --rme-hgn-popup-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+  --rme-hgn-scroll-thumb: #5a6a7e;
+  --rme-hgn-scroll-thumb-hover: #7a90a8;
+  --rme-hgn-primary: #ffcc00;
+}
+
+html[theme="hc-dark"] {
+  --rme-hgn-bg: #000000;
+  --rme-hgn-border: #666666;
+  --rme-hgn-fg: #ffffff;
+  --rme-hgn-fg-secondary: #999999;
+  --rme-hgn-select: #ffffff;
+  --rme-hgn-select-halo: rgba(0, 0, 0, 0.9);
+  --rme-hgn-hover-bg: #3b3b3b;
+  --rme-hgn-btn-hover-fg: #333333;
+  --rme-hgn-btn-hover-bg: #d3d3d3;
+  --rme-hgn-ring: #ffffff;
+  --rme-hgn-boundary: rgba(255, 255, 255, 0.7);
+  --rme-hgn-chip-bg: #333333;
+  --rme-hgn-popup-bg: #000000;
+  --rme-hgn-popup-shadow: 0 0 0 2px #666666;
+  --rme-hgn-scroll-thumb: #5c6b7d;
+  --rme-hgn-scroll-thumb-hover: #7a8fa3;
+  --rme-hgn-primary: #ffffff;
+}
+
+html[theme="hc-light"] {
+  --rme-hgn-bg: #ffffff;
+  --rme-hgn-border: #000000;
+  --rme-hgn-fg: #000000;
+  --rme-hgn-fg-secondary: #555555;
+  --rme-hgn-select: #111111;
+  --rme-hgn-select-halo: rgba(255, 255, 255, 0.9);
+  --rme-hgn-hover-bg: #e8e9ed;
+  --rme-hgn-btn-hover-fg: #ffffff;
+  --rme-hgn-btn-hover-bg: #484848;
+  --rme-hgn-ring: #111111;
+  --rme-hgn-boundary: rgba(0, 0, 0, 0.8);
+  --rme-hgn-chip-bg: #e8e8e8;
+  --rme-hgn-popup-bg: #ffffff;
+  --rme-hgn-popup-shadow: 0 0 0 2px #000000;
+  --rme-hgn-scroll-thumb: #94a3b0;
+  --rme-hgn-scroll-thumb-hover: #6b7a87;
+  --rme-hgn-primary: #000000;
 }
 
 .nav-hoverable .navigation-tree-node-info-primary span {
-    cursor: pointer;
-    padding: 2px 4px;
-    border-radius: 4px;
+  cursor: pointer;
+  padding: 2px 4px;
+  border-radius: 4px;
 }
 
 .nav-hoverable .navigation-tree-node-info-primary span:hover {
-    background-color: var(--span-hover-bg);
-    color: var(--span-hover-color);
-    text-decoration: underline;
+  background-color: var(--span-hover-bg);
+  color: var(--span-hover-color);
+  text-decoration: underline;
 }
 
 .nav-hoverable .navigation-tree-node-info-primary span:focus-visible {
-    box-shadow: 0 0 0 2px var(--nav-group-focus);
-    outline: none;
+  box-shadow: 0 0 0 2px var(--rme-hgn-ring);
+  outline: none;
 }
 
+/* Each navigator keeps its own selected-gradient pair (teal here).
+   Deliberate deviation: #fff on the teal end is ~2.16:1. */
 .nav-selected {
-    background: linear-gradient(to right, #3a506b, #5bc0be);
-    color: #fff;
-    border-radius: 6px;
-    padding: 4px 8px;
-    box-shadow: 0 0 8px rgba(52, 152, 219, 0.5);
+  background: linear-gradient(to right, #3a506b, #5bc0be);
+  color: #fff;
+  border-radius: 6px;
+  padding: 4px 8px;
+  box-shadow: 0 0 8px rgba(52, 152, 219, 0.5);
 }
 
 .nav-selected .navigation-tree-node-info-primary span {
-    color: #fff;
+  color: #fff;
 }
 
 .nav-selected .navigation-tree-node-info-primary span:hover {
-    color: #fff;
+  color: #fff;
 }
 
+/* Hover darkens the gradient itself - a background-color under the rest state's background-image
+   never paints (old rule was a visual no-op). Stops are the teal pair darkened ~9% per channel. */
 .nav-selected:hover {
-    background-color: rgba(241, 156, 71, 0.12);
-    border-radius: 6px;
-    transition: background-color 0.2s ease;
+  background: linear-gradient(to right, #354961, #53afad);
 }
 
 .autocomplete-container {
-    display: inline-block;
-    width: 100%;
-    position: sticky;
-    box-sizing: border-box;
-    top: 0;
-    z-index: 10;
-    background: var(--autocomplete-bg);
-    padding: 6px 0;
+  display: inline-block;
+  width: 100%;
+  position: sticky;
+  box-sizing: border-box;
+  top: 0;
+  z-index: 10;
+  background: var(--rme-hgn-bg);
+  padding: 6px 0;
 }
 
 .autocomplete-input {
-    width: calc(100% - 40px);
-    font-size: 12px;
-    padding-right: 10px;
+  width: calc(100% - 40px);
+  font-size: 12px;
+  padding-right: 10px;
 }
 
 .modified-chevron {
-    position: absolute;
-    right: 20px;
-    top: 50%;
-    transform: translateY(-50%);
-    cursor: pointer;
-    transition: transform 0.2s ease;
+  position: absolute;
+  right: 20px;
+  top: 50%;
+  transform: translateY(-50%);
+  cursor: pointer;
+  transition: transform 0.2s ease;
 }
 
 .modified-chevron.open {
-    transform: translateY(-50%) rotate(180deg);
+  transform: translateY(-50%) rotate(180deg);
 }
 
 .autocomplete-dropdown {
-    border: 1px solid #ccc;
-    border-radius: 4px;
-    position: fixed;
-    z-index: 99;
-    background-color: var(--autocomplete-bg);
-    color: var(--autocomplete-color);
-    max-height: 225px;
-    overflow-y: auto;
-    font-size: 12px;
-    width: calc(100% - 40px);
-    display: none;
+  border: 1px solid var(--rme-hgn-border);
+  border-radius: 4px;
+  box-shadow: var(--rme-hgn-popup-shadow);
+  position: fixed;
+  /* Must sit above .hostnav-header-popover (1005). Kept below hintboxes (15000+). */
+  z-index: 1006;
+  background-color: var(--rme-hgn-popup-bg);
+  color: var(--rme-hgn-fg);
+  max-height: 225px;
+  overflow-y: auto;
+  font-size: 12px;
+  width: calc(100% - 40px);
+  display: none;
 }
 
 .autocomplete-item {
-    padding: 8px;
-    cursor: pointer;
+  padding: 8px;
+  cursor: pointer;
+}
+
+/* Non-interactive section label separating group and host results in the search dropdown.
+   Single definition site for this class name: the itemnavigator twin is namespaced
+   .autocomplete-section-itemn (both load globally; distinct names avoid a
+   cascade collision). */
+.autocomplete-section {
+  padding: 6px 8px 2px;
+  font-size: 11px;
+  font-weight: bold;
+  text-transform: uppercase;
+  color: var(--rme-hgn-fg-secondary);
+  cursor: default;
 }
 
 .autocomplete-item:hover {
-    background-color: var(--autocomplete-hover);
+  background-color: var(--rme-hgn-hover-bg);
+  color: var(--rme-hgn-fg);
 }
 
 .autocomplete-item.focused {
-    background-color: var(--autocomplete-hover);
+  /* Popup-row keyboard cursor = hover pair + visible ring (class-based
+     cursor, DOM focus stays on the input). */
+  background-color: var(--rme-hgn-hover-bg);
+  color: var(--rme-hgn-fg);
+  box-shadow: inset 0 0 0 2px var(--rme-hgn-ring);
 }
 
 .waiting {
-    cursor: wait !important;
-    animation: shake 0.3s;
+  cursor: wait !important;
+  animation: shake 0.3s;
 }
 
 @keyframes shake {
-    0% { transform: translateX(0px); }
-    25%  { transform: translateX(-3px); }
-    50%  { transform: translateX(3px); }
-    75%  { transform: translateX(-3px); }
-    100%  { transform: translateX(0px); }
+  0% { transform: translateX(0px); }
+  25% { transform: translateX(-3px); }
+  50% { transform: translateX(3px); }
+  75% { transform: translateX(-3px); }
+  100% { transform: translateX(0px); }
 }
 
 .tooltip-warning {
-    position: absolute;
-    background: #7b1fa2;
-    color: #fff;
-    padding: 6px 10px;
-    border-radius: 6px;
-    font-size: 13px;
-    font-weight: 500;
-    display: flex;
-    align-items: flex-start;
-    gap: 6px;
-    box-shadow: 0 2px 6px rgba(0,0,0,0.2);
-    z-index: 9999;
-    pointer-events: none;
-    opacity: 0;
-    transform: translateY(-6px);
-    transition: opacity 0.2s ease, transform 0.2s ease;
-    max-width: 500px;
-    flex-wrap: nowrap;
-    whitespace: normal;
-    word-break:  break-word;
+  position: absolute;
+  background: var(--rme-hgn-warn-bg, #7b1fa2);
+  color: var(--rme-hgn-warn-fg, #fff);
+  padding: 6px 10px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  box-shadow: 0 2px 6px rgba(0,0,0,0.2);
+  z-index: 9999;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(-6px);
+  transition: opacity 0.2s ease, transform 0.2s ease;
+  max-width: 500px;
+  flex-wrap: nowrap;
+  white-space: normal;
+  word-break: break-word;
 }
 
 .tooltip-warning.show {
-    opacity: 1;
-    transform: translateY(0);
+  opacity: 1;
+  transform: translateY(0);
 }
 
 .tooltip-warning.svg {
-    flex-shrink: 0;
-    margin-top: 2px;
+  flex-shrink: 0;
+  margin-top: 2px;
 }
 
 .tooltip-text {
-    white-space: pre-line;
-    flex: 1;
+  white-space: pre-line;
+  flex: 1;
+}
+
+/* Warning pair rides the registry (HC themes get high-contrast variants). */
+html {
+  --rme-hgn-warn-bg: #7b1fa2;
+  --rme-hgn-warn-fg: #ffffff;
+}
+
+html[theme="hc-dark"] {
+  --rme-hgn-warn-bg: #ce93d8;
+  --rme-hgn-warn-fg: #000000;
+}
+
+html[theme="hc-light"] {
+  --rme-hgn-warn-bg: #4a0072;
+  --rme-hgn-warn-fg: #ffffff;
+}
+
+/* --- Header-pin (dashboard filter bar) mode -------------------------------- */
+
+.filter-btn-container .hostnav-header-anchor {
+  /* line up with the time-selector button */
+  display: inline-block;
+}
+
+/*
+ * Theme pulls .filter-space up onto the breadcrumb row (margin-top: -29px). The tab <ul> is full
+ * width with text-align: right, so any content wider than the space right of the breadcrumb
+ * slides under it (breadcrumb z-index 3 vs strip z-index 2). While pins are present, switch the
+ * <ul> to a nowrap flex row so nav <li>s can SHRINK to fit instead of overflowing left; the
+ * time-selector and zoom <li>s stay at natural width. #buildHeaderAnchor sets padding-left on
+ * the <ul> to the breadcrumb's actual right edge so flex knows the real usable width.
+ */
+.filter-space.has-nav-header-pins .filter-btn-container {
+  display: flex;
+  flex-wrap: nowrap;
+  justify-content: flex-end;
+  align-items: center;
+  box-sizing: border-box;
+}
+
+.filter-space.has-nav-header-pins .filter-btn-container > li {
+  flex: 0 0 auto;
+}
+
+.filter-space.has-nav-header-pins .filter-btn-container > li.nav-header-pin-anchor {
+  flex: 0 1 auto;
+  min-width: 44px;
+  margin-left: 5px;
+  overflow: hidden;
+}
+
+.hostnav-header-btn {
+  max-width: 240px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+}
+
+.hostnav-header-btn.hostnav-header-btn-open {
+  background-color: var(--rme-hgn-chip-bg);
+  color: var(--rme-hgn-fg);
+}
+
+.hostnav-header-popover {
+  /* absolute inside .filter-btn-container (position: relative, unclipped): the popover is in
+     the same positioned ancestor as the tabs, so sticky-header movement carries it natively -
+     attached right under the tab row, no JS coordinate tracking, no detach gap on scroll.
+     Horizontal left is set per open (clamped to the bar). */
+  /* The button bar is text-align: right; do not inherit that into the popover - it shoves
+     the inline search input right, leaving a phantom left void and misaligning the body-
+     anchored dropdown which positions against the container's left edge. */
+  text-align: left;
+  position: absolute;
+  top: 100%;
+  z-index: 1005;
+  min-width: 420px;
+  max-width: 640px;
+  max-height: 60vh;
+  /* Flex column: optional non-scrolling header strip (title + configure gear) on top,
+     scrolling .navpin-popover-body below. The body owns the scrollbar. */
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 6px;
+  border: 1px solid var(--rme-hgn-border);
+  border-radius: 4px;
+  box-shadow: var(--rme-hgn-popup-shadow);
+  background-color: var(--rme-hgn-popup-bg);
+  color: var(--rme-hgn-fg);
+}
+
+.hostnav-header-popover .autocomplete-container {
+  /* Keep it sticky so the search box stays pinned while the tree scrolls inside the popover.
+     Do NOT make this static: .modified-chevron is position:absolute and needs this element
+     (position: sticky) as its containing block, otherwise it anchors to the popover and lands
+     halfway down. */
+  background: var(--rme-hgn-popup-bg);
+  top: 0;
+  padding: 6px 0;
+}
+
+/* Non-scrolling popover header strip: widget title left, configure gear right. Only rendered
+   when the page allows dashboard editing. */
+.navpin-popover-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding-bottom: 4px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--rme-hgn-border);
+}
+
+.navpin-popover-title {
+  flex: 1 1 auto;
+  text-align: left;
+  font-weight: bold;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Scrolling body that holds the navigator tree and its sticky search row. */
+.navpin-popover-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.hostnav-header-popover .host-navigator {
+  min-height: 40px;
+}
+
+.hostnav-header-stub {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  padding: 4px;
+  box-sizing: border-box;
+}
+
+.hostnav-header-stub-line {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0.7;
+  cursor: pointer;
+  font-style: italic;
+}
+
+/* Un-attributed default = light values, so a missing theme attribute still hovers
+ * (same degrade-to-light rule as the registry above). */
+html {
+  --span-hover-bg: var(--span-hover-bg-light);
+  --span-hover-color: var(--span-hover-color-light);
 }
 
 [theme="dark-theme"] {
-    --autocomplete-bg: var(--autocomplete-bg-dark);
-    --autocomplete-color: var(--autocomplete-color-dark);
-    --autocomplete-hover: var(--autocomplete-hover-dark);
-    --span-hover-bg: var(--span-hover-bg-dark);
-    --span-hover-color: var(--span-hover-color-dark);
-    --nav-group-focus: rgba(30, 135, 227, 0.35);
+  --span-hover-bg: var(--span-hover-bg-dark);
+  --span-hover-color: var(--span-hover-color-dark);
 }
 
 [theme="hc-dark"] {
-    --autocomplete-bg: var(--autocomplete-bg-dark);
-    --autocomplete-color: var(--autocomplete-color-dark);
-    --autocomplete-hover: var(--autocomplete-hover-dark);
-    --span-hover-bg: var(--span-hover-bg-hc-dark);
-    --span-hover-color: var(--span-hover-color-hc-dark);
-    --nav-group-focus: #ffffff;
+  --span-hover-bg: var(--span-hover-bg-hc-dark);
+  --span-hover-color: var(--span-hover-color-hc-dark);
 }
 
 [theme="blue-theme"] {
-    --autocomplete-bg: var(--autocomplete-bg-light);
-    --autocomplete-color: var(--autocomplete-color-light);
-    --autocomplete-hover: var(--autocomplete-hover-light);
-    --span-hover-bg: var(--span-hover-bg-light);
-    --span-hover-color: var(--span-hover-color-light);
-    --nav-group-focus: rgba(30, 135, 227, 0.35);
+  --span-hover-bg: var(--span-hover-bg-light);
+  --span-hover-color: var(--span-hover-color-light);
 }
 
 [theme="hc-light"] {
-    --autocomplete-bg: var(--autocomplete-bg-light);
-    --autocomplete-color: var(--autocomplete-color-light);
-    --autocomplete-hover: var(--autocomplete-hover-light);
-    --span-hover-bg: var(--span-hover-bg-hc-light);
-    --span-hover-color: var(--span-hover-color-hc-light);
-    --nav-group-focus: #111111;
+  --span-hover-bg: var(--span-hover-bg-hc-light);
+  --span-hover-color: var(--span-hover-color-hc-light);
+}
+
+/* While a pinned popover is open, every positioned+z-indexed ancestor of it gets this class so
+   the whole chain out-stacks the page's sticky strips (dashboard navigation, sticky-ts z100).
+   Deliberately BELOW .menu-popup (1001) and the search dropdown (1006) so menus opened from the
+   popover render above it. Applied/removed by the navigator JS; scoped to the open state. */
+.navpin-zlift {
+  /* Above the connector's sticky strips (deployed sticky-ts uses z-index 501 on the
+     dashboard navigation), below the sidebar (998), menus (1001) and the search
+     dropdown (1006). */
+  z-index: 990 !important;
+}
+
+/* Breadcrumb counter-lift while a pinned popover is open: keeps the "All dashboards / ..."
+   row above the lifted strip chain (990) - the theme overlaps the strip onto the breadcrumb
+   row and normally stacks the crumbs above it. Below menus (1001) and the dropdown (1006).
+   Applied/removed together with navpin-zlift by the navigator JS. */
+.navpin-zlift-crumb {
+  z-index: 991 !important;
 }

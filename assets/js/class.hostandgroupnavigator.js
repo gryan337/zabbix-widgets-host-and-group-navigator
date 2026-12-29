@@ -20,6 +20,15 @@ class CHostAndGroupNavigator {
 	#config;
 
 	/**
+	 * Per-sibling-array name index for the tree build. A linear find() per host per level
+	 * is quadratic at the host-limit ceiling; the index keeps insertion O(1) and #sortGroups
+	 * orders everything once after the build.
+	 *
+	 * @type {WeakMap<Array, Map<string, Object>>}
+	 */
+	#group_index = new WeakMap();
+
+	/**
 	 * Root container element.
 	 *
 	 * @type {HTMLElement}
@@ -94,7 +103,10 @@ class CHostAndGroupNavigator {
 		this.#container.appendChild(this.#navigation_tree.getContainer());
 
 		if (is_limit_exceeded) {
-			this.#createLimit(this.#config.host_groups_only ? group_count : hosts.length);
+			// The synthetic reset row is not data; it must not count against the limit.
+			this.#createLimit(this.#config.host_groups_only
+				? group_count
+				: hosts.filter(h => h.hostid !== '000000').length);
 		}
 
 		this.#activateListeners();
@@ -120,14 +132,16 @@ class CHostAndGroupNavigator {
 	 * Prepare structure of nodes - create and sort groups.
 	 * If no grouping provided, then leave flat list of hosts.
 	 *
-	 * @param {Array} hosts  Array of hosts and their info.
+	 * @param {Array} hosts Array of hosts and their info.
 	 */
 	#prepareNodesStructure(hosts) {
 		const reset_hosts = [];
 		const new_hosts = [];
 
 		for (let i = 0; i < hosts.length; i++) {
-			if (hosts[i].name === 'RESET DISPLAY') {
+			// Sentinel hostid, not the display name - the label is translatable and a real
+			// host may carry any name.
+			if (hosts[i].hostid === '000000') {
 				reset_hosts.push(hosts[i]);
 			}
 			else {
@@ -160,13 +174,14 @@ class CHostAndGroupNavigator {
 	/**
 	 * Prepare properties of nodes (groups and hosts) to fit navigation component.
 	 *
-	 * @param {Array} nodes  Array of nodes (groups and hosts) and their info.
+	 * @param {Array} nodes Array of nodes (groups and hosts) and their info.
 	 */
 	#prepareNodesProperties(nodes, parent = null) {
 		for (let i = 0; i < nodes.length; i++) {
 			if (nodes[i].children === undefined) {
 				if (nodes[i].hasOwnProperty('hostgroups')) {
-					var lvl = parent.group_identifier.length;
+					// Flat mode has no parent; a host can still carry 'hostgroups'.
+					var lvl = parent !== null ? parent.group_identifier.length : 0;
 				}
 				else {
 					var lvl = this.#config.group_by?.length || 0;
@@ -229,7 +244,7 @@ class CHostAndGroupNavigator {
 						var this_group = new_group.group_identifier.join('/');
 						var my_groupid = '';
 						for (let i = 0; i < host.hostgroups.length; i++) {
-							if (this.group === host.hostgroups[i]['name']) {
+							if (this_group === host.hostgroups[i]['name']) {
 								my_groupid = host.hostgroups[i]['groupid'];
 								break;
 							}
@@ -248,16 +263,21 @@ class CHostAndGroupNavigator {
 						}
 
 						const root = parent?.children || this.#nodes;
-						const same_group = root.find(group => group.name === new_group.name);
+						let index = this.#group_index.get(root);
+
+						if (index === undefined) {
+							index = new Map(root.filter(n => n.children !== undefined).map(n => [n.name, n]));
+							this.#group_index.set(root, index);
+						}
+
+						const same_group = index.get(new_group.name);
 
 						if (same_group !== undefined) {
 							new_group = same_group;
 						}
 						else {
 							root.push(new_group);
-							root.sort((a, b) => {
-								return a.name.localeCompare(b.name);
-							});
+							index.set(new_group.name, new_group);
 						}
 
 						if (level === parts.length - 1) {
@@ -359,7 +379,7 @@ class CHostAndGroupNavigator {
 	/**
 	 * Common properties of groups.
 	 *
-	 * @returns {Object}  Group object with default values.
+	 * @returns {Object} Group object with default values.
 	 */
 	static #getGroupTemplate() {
 		return {
@@ -378,10 +398,10 @@ class CHostAndGroupNavigator {
 	 * Insert new group into parent object according to current grouping level.
 	 * Add host into last level.
 	 *
-	 * @param {Object}      new_group  New group object.
-	 * @param {Object|null} parent     Parent object (group).
-	 * @param {number}      level      Current grouping level.
-	 * @param {Object}      host       Host object.
+	 * @param {Object}      new_group   New group object.
+	 * @param {Object|null} parent      Parent object (group).
+	 * @param {number}      level       Current grouping level.
+	 * @param {Object}      host        Host object.
 	 */
 	#insertGroup(new_group, parent, level, host) {
 		const root = parent?.children || this.#nodes;
@@ -407,7 +427,7 @@ class CHostAndGroupNavigator {
 	/**
 	 * Sort sibling groups.
 	 *
-	 * @param {Array} groups  Array of groups to sort.
+	 * @param {Array} groups Array of groups to sort.
 	 */
 	#sortGroups(groups) {
 		if (groups[0].group_by.attribute === CHostAndGroupNavigator.GROUP_BY_SEVERITY) {
@@ -439,7 +459,7 @@ class CHostAndGroupNavigator {
 	 * @param {Array}       nodes   Array of nodes.
 	 * @param {Object|null} parent  Group object to set problems to.
 	 *
-	 * @returns {Object}  Problem count of unique hosts in parent group.
+	 * @returns {Object} Problem count of unique hosts in parent group.
 	 */
 	#calculateGroupsProblems(nodes, parent = null) {
 		let hosts_problems = {};
