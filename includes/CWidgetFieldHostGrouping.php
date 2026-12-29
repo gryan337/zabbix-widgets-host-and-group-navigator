@@ -22,7 +22,8 @@ class CWidgetFieldHostGrouping extends CWidgetField {
 		$this
 			->setDefault(self::DEFAULT_VALUE)
 			->setValidationRules(['type' => API_OBJECTS, 'length' => self::MAX_ROWS, 'fields' => [
-				'attribute'	=> ['type' => API_INT32, 'flags' => API_REQUIRED, 'in' => implode(',', [self::GROUP_BY_HOST_GROUP, self::GROUP_BY_TAG_VALUE, self::GROUP_BY_SEVERITY])],
+				'attribute'	=> ['type' => API_INT32, 'flags' => API_REQUIRED, 'in' => implode(',',
+					[self::GROUP_BY_HOST_GROUP, self::GROUP_BY_TAG_VALUE, self::GROUP_BY_SEVERITY])],
 				'tag_name'	=> ['type' => API_STRING_UTF8, 'length' => $this->getMaxLength()]
 			]]);
 	}
@@ -69,7 +70,6 @@ class CWidgetFieldHostGrouping extends CWidgetField {
 				'name' => $this->name.'.'.$index.'.'.'attribute',
 				'value' => $value['attribute']
 			];
-
 			if ($value['attribute'] == self::GROUP_BY_TAG_VALUE) {
 				$widget_fields[] = [
 					'type' => $this->save_type,

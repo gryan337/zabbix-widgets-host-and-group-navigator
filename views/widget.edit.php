@@ -1,6 +1,5 @@
 <?php declare(strict_types = 0);
 
-
 /**
  * Host navigator widget form view.
  *
@@ -54,7 +53,7 @@ $form
 		(new CWidgetFieldCheckBoxView($data['fields']['no_select_first_entry']))
 			->setFieldHint(
 				makeHelpIcon([
-					_('By default, none of the host groups or hosts will be auto-selected when the widget loads for the first time')
+					_('By default, none of the host groups or hosts will be auto-selected when the widget loads for the first time.'), BR(),
 				])
 			)
 	)
@@ -64,7 +63,7 @@ $form
 				makeHelpIcon([
 					_('Checking this will mean that no values will be displayed until this '), BR(),
 					_('widget is filtered/updated by another widget. This requires that another '), BR(),
-					_('dashboard widget be set in the Host groups field.'), BR(),
+					_('dashboard widget be set in the Host groups field.'), BR(), BR(),
 					_('The use case for this is when you want to have one navigator show the host groups '), BR(),
 					_('and another navigator show hosts, but only when a host group has been selected.')
 				])
@@ -87,6 +86,49 @@ $form
 				])
 			)
 	)
+	->addField(array_key_exists('header_pin', $data['fields'])
+		? (new CWidgetFieldCheckBoxView($data['fields']['header_pin']))
+			->setFieldHint(
+				makeHelpIcon([
+					_('Show this navigator as a button in the dashboard header (next to the time selector) instead of on the grid.'), BR(),
+					_('The widget still occupies its grid cell as a small placeholder so it can be edited or removed.'), BR(),
+					_('Other widgets reference it exactly as before.')
+				])
+			)
+		: null
+	)
+	->addField(
+		new CWidgetFieldRadioButtonListView($data['fields']['problems'])
+	)
+	->addField(array_key_exists('order_by', $data['fields'])
+		? (new CWidgetFieldRadioButtonListView($data['fields']['order_by']))
+			->addRowClass('field-order-by')
+			->setFieldHint(
+				makeHelpIcon([
+					_('"Problem severity" floats the hosts with the worst problems to the top BEFORE the host limit is applied, so the worst hosts are never cut by the limit.'), BR(),
+					_('Hosts without matching problems keep name order at the end.')
+				])
+			)
+		: null
+	)
+	->addField(array_key_exists('problems_only', $data['fields'])
+		? (new CWidgetFieldCheckBoxView($data['fields']['problems_only']))
+			->addRowClass('field-problems-only')
+			->setFieldHint(
+				makeHelpIcon([
+					_('Hide hosts without matching problems. Matching honors the Severity filter and the Show problems mode (suppressed problems do not count under "Unsuppressed"). The host limit applies to the filtered set.')
+				])
+			)
+		: null
+	)
+	->addField(
+		(new CWidgetFieldHostGroupingView($data['fields']['group_by']))
+			->addRowClass('field-group-by')
+	)
+	->addField(array_key_exists('show_lines', $data['fields'])
+		? (new CWidgetFieldIntegerBoxView($data['fields']['show_lines']))->addRowClass('field-host-limit')
+		: null
+	)
 	->addField(array_key_exists('show_lines_groups', $data['fields'])
 		? (new CWidgetFieldIntegerBoxView($data['fields']['show_lines_groups']))
 			->addRowClass('field-host-group-limit')
@@ -95,17 +137,6 @@ $form
 					_('Only host groups with hosts will count toward the limit')
 				])
 			)
-		: null
-	)
-	->addField(
-		new CWidgetFieldRadioButtonListView($data['fields']['problems'])
-	)
-	->addField(
-		(new CWidgetFieldHostGroupingView($data['fields']['group_by']))
-			->addRowClass('field-group-by')
-	)
-	->addField(array_key_exists('show_lines', $data['fields'])
-		? (new CWidgetFieldIntegerBoxView($data['fields']['show_lines']))->addRowClass('field-host-limit')
 		: null
 	)
 	->includeJsFile('widget.edit.js.php')

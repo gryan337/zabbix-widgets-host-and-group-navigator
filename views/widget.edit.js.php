@@ -12,7 +12,7 @@ window.widget_hostandgroupnavigator_form = new class extends CWidgetForm {
 	 * @type {HTMLFormElement}
 	 */
 	#form;
-	
+
 	/**
 	 * @type {string}
 	 */
@@ -32,84 +32,93 @@ window.widget_hostandgroupnavigator_form = new class extends CWidgetForm {
 	 */
 	#saved_group_by_rows = null;
 
-
 	init({templateid}) {
 		this.#form = this.getForm();
+		this.#templateid = templateid;
 		this.#updateForm();
 
-		this.#form.querySelector('#host_groups_only').addEventListener('change', () => {
-			const checkbox = this.#form.querySelector('#host_groups_only');
-			const show_lines_groups = this.#form.querySelector('#show_lines_groups');
-			const tbody = this.#form.querySelector('#group_by-table tbody');
+		const host_groups_only = this.#form.querySelector('#host_groups_only');
 
-			if (checkbox.checked) {
-				if (show_lines_groups.value == this.#group_lines_default) {
-					show_lines_groups.value = this.#form.querySelector('#show_lines').value;
-				}
+		if (host_groups_only !== null) {
+			host_groups_only.addEventListener('change', () => {
+				const checkbox = this.#form.querySelector('#host_groups_only');
+				const show_lines_groups = this.#form.querySelector('#show_lines_groups');
+				const tbody = this.#form.querySelector('#group_by-table tbody');
 
-				// Snapshot row data before clearing.
-				this.#saved_group_by_rows = [...tbody.querySelectorAll('.form_row')].map(row => ({
-					attribute: row.querySelector('z-select').value,
-					tag_name: row.querySelector('input[id$="_tag_name"]')?.value ?? ''
-				}));
+				if (checkbox.checked) {
+					if (show_lines_groups !== null && show_lines_groups.value == this.#group_lines_default) {
+						show_lines_groups.value = this.#form.querySelector('#show_lines').value;
+					}
 
-				for (const row of [...tbody.querySelectorAll('.form_row')]) {
-					row.remove();
-				}
+					// Snapshot row data before clearing.
+					this.#saved_group_by_rows = [...tbody.querySelectorAll('.form_row')].map(row => ({
+						attribute: row.querySelector('z-select').value,
+						tag_name: row.querySelector('input[id$="_tag_name"]')?.value ?? ''
+					}));
 
-				this.#form.querySelector('#add-row').click();
+					for (const row of [...tbody.querySelectorAll('.form_row')]) {
+						row.remove();
+					}
 
-				const new_select = tbody.querySelector('.form_row z-select');
+					this.#form.querySelector('#add-row').click();
 
-				if (new_select !== null) {
-					new_select.value = 0;
-					new_select.dispatchEvent(new Event('change', {bubbles: true}));
-				}
-			}
-			else {
-				for (const row of [...tbody.querySelectorAll('.form_row')]) {
-					row.remove();
-				}
+					const new_select = tbody.querySelector('.form_row z-select');
 
-				if (this.#saved_group_by_rows !== null && this.#saved_group_by_rows.length > 0) {
-					for (const saved of this.#saved_group_by_rows) {
-						this.#form.querySelector('#add-row').click();
-
-						const new_row = [...tbody.querySelectorAll('.form_row')].at(-1);
-						const new_select = new_row.querySelector('z-select');
-
-						if (new_select !== null) {
-							new_select.value = saved.attribute;
-							new_select.dispatchEvent(new Event('change', {bubbles: true}));
-						}
-
-						const tag_input = new_row.querySelector('input[id$="_tag_name"]');
-
-						if (tag_input !== null && saved.tag_name !== '') {
-							tag_input.value = saved.tag_name;
-						}
+					if (new_select !== null) {
+						new_select.value = 0;
+						new_select.dispatchEvent(new Event('change', {bubbles: true}));
 					}
 				}
+				else {
+					for (const row of [...tbody.querySelectorAll('.form_row')]) {
+						row.remove();
+					}
 
-				this.#saved_group_by_rows = null;
-			}
-		});
+					if (this.#saved_group_by_rows !== null && this.#saved_group_by_rows.length > 0) {
+						for (const saved of this.#saved_group_by_rows) {
+							this.#form.querySelector('#add-row').click();
+
+							const new_row = [...tbody.querySelectorAll('.form_row')].at(-1);
+							const new_select = new_row.querySelector('z-select');
+
+							if (new_select !== null) {
+								new_select.value = saved.attribute;
+								new_select.dispatchEvent(new Event('change', {bubbles: true}));
+							}
+
+							const tag_input = new_row.querySelector('input[id$="_tag_name"]');
+
+							if (tag_input !== null && saved.tag_name !== '') {
+								tag_input.value = saved.tag_name;
+							}
+						}
+
+						this.#saved_group_by_rows = null;
+					}
+				}
+			});
+		}
 
 		this.#form.addEventListener('change', () => this.#updateForm());
 		this.ready();
 	}
 
 	/**
-	 *  Update widget form field visibility
+	 * Update widget form field visibility.
 	 */
 	#updateForm() {
-		const show_host_groups_only = this.#form.querySelector('#host_groups_only').checked;
+		const host_groups_only = this.#form.querySelector('#host_groups_only');
+		const show_host_groups_only = host_groups_only !== null && host_groups_only.checked;
 
-		const group_by_field = this.#form.querySelector('#group_by-table').closest('.form-field');
-		const group_by_label = group_by_field.previousElementSibling;
+		const group_by_table = this.#form.querySelector('#group_by-table');
 
-		group_by_field.style.display = show_host_groups_only ? 'none' : '';
-		group_by_label.style.display = show_host_groups_only ? 'none' : '';
+		if (group_by_table !== null) {
+			const group_by_field = group_by_table.closest('.form-field');
+			const group_by_label = group_by_field.previousElementSibling;
+
+			group_by_field.style.display = show_host_groups_only ? 'none' : '';
+			group_by_label.style.display = show_host_groups_only ? 'none' : '';
+		}
 
 		for (const host_limit_field of this.#form.querySelectorAll('.field-host-limit')) {
 			host_limit_field.style.display = show_host_groups_only ? 'none' : '';
@@ -124,5 +133,16 @@ window.widget_hostandgroupnavigator_form = new class extends CWidgetForm {
 				input.disabled = !show_host_groups_only;
 			}
 		}
+
+		// Ordering and problems-only ground on problem data; with Show problems = None
+		// there is nothing to order or filter by, so both disable (never silently ignore).
+		const problems_none = this.#form.querySelector('input[name="problems"]:checked')?.value
+			== <?= WidgetForm::PROBLEMS_NONE ?>;
+
+		for (const field of this.#form.querySelectorAll('.field-order-by, .field-problems-only')) {
+			for (const input of field.querySelectorAll('input')) {
+				input.disabled = problems_none;
+			}
+		}
 	}
-}
+};

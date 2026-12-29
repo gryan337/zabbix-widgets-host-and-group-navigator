@@ -34,9 +34,15 @@ class WidgetForm extends CWidgetForm {
 	public const PROBLEMS_UNSUPPRESSED = 1;
 	public const PROBLEMS_NONE = 2;
 
+	public const ORDER_BY_NAME = 0;
+	public const ORDER_BY_SEVERITY = 1;
+
 	private const LINES_MIN = 1;
 	private const LINES_MAX = 50000;
 	private const LINES_DEFAULT = 100;
+	// Sentinel: 0 means "not configured" - setFieldsValues() copies show_lines into it when
+	// host_groups_only is on so validate() sees a real value; when host_groups_only is off the
+	// field is hidden and its range error is filtered out in validate().
 	private const GROUP_LINES_DEFAULT = 0;
 
 	public function addFields(): self {
@@ -95,9 +101,7 @@ class WidgetForm extends CWidgetForm {
 			)
 			->addField($this->isTemplateDashboard()
 				? null
-				: (new CWidgetFieldIntegerBox('show_lines_groups', _('Host group limit'), self::LINES_MIN, self::LINES_MAX))
-					->setDefault(self::GROUP_LINES_DEFAULT)
-					->setFlags(CWidgetField::FLAG_NOT_EMPTY | CWidgetField::FLAG_LABEL_ASTERISK)
+				: new CWidgetFieldCheckBox('header_pin', _('Pin to dashboard header'))
 			)
 			->addField(
 				(new CWidgetFieldRadioButtonList('problems', _('Show problems'), [
@@ -105,6 +109,17 @@ class WidgetForm extends CWidgetForm {
 					self::PROBLEMS_UNSUPPRESSED => _('Unsuppressed'),
 					self::PROBLEMS_NONE => _('None')
 				]))->setDefault(self::PROBLEMS_UNSUPPRESSED)
+			)
+			->addField($this->isTemplateDashboard()
+				? null
+				: (new CWidgetFieldRadioButtonList('order_by', _('Order hosts by'), [
+					self::ORDER_BY_NAME => _('Name'),
+					self::ORDER_BY_SEVERITY => _('Problem severity')
+				]))->setDefault(self::ORDER_BY_NAME)
+			)
+			->addField($this->isTemplateDashboard()
+				? null
+				: new CWidgetFieldCheckBox('problems_only', _('Only hosts with problems'))
 			)
 			->addField(
 				new CWidgetFieldHostGrouping('group_by', _('Group by'))
@@ -115,6 +130,14 @@ class WidgetForm extends CWidgetForm {
 					->setDefault(self::LINES_DEFAULT)
 					->setFlags(CWidgetField::FLAG_NOT_EMPTY | CWidgetField::FLAG_LABEL_ASTERISK)
 			)
+			->addField($this->isTemplateDashboard()
+				? null
+				: (new CWidgetFieldIntegerBox('show_lines_groups', _('Host group limit'), self::LINES_MIN,
+					self::LINES_MAX
+				))
+					->setDefault(self::GROUP_LINES_DEFAULT)
+					->setFlags(CWidgetField::FLAG_NOT_EMPTY | CWidgetField::FLAG_LABEL_ASTERISK)
+			)
 			->addField(
 				new CWidgetFieldMultiSelectOverrideHost()
 			);
@@ -123,7 +146,8 @@ class WidgetForm extends CWidgetForm {
 	public function setFieldsValues(): self {
 		parent::setFieldsValues();
 
-		if ($this->getField('host_groups_only')->getValue()
+		if (!$this->isTemplateDashboard()
+				&& $this->getField('host_groups_only')->getValue()
 				&& $this->getField('show_lines_groups')->getValue() == self::GROUP_LINES_DEFAULT) {
 			$this->getField('show_lines_groups')->setValue(
 				$this->getField('show_lines')->getValue()
@@ -136,10 +160,13 @@ class WidgetForm extends CWidgetForm {
 	public function validate(bool $strict = false): array {
 		$errors = parent::validate($strict);
 
-		if (!$this->getField('host_groups_only')->getValue()) {
+		// show_lines_groups defaults to 0 (< LINES_MIN) and is only meaningful when
+		// host_groups_only is on; suppress its range error otherwise so the hidden field
+		// doesn't block save.
+		if (!$this->isTemplateDashboard() && !$this->getField('host_groups_only')->getValue()) {
 			$errors = array_values(
 				array_filter($errors, static fn($error) =>
-					strpos($error, '"Host group limit": value must be one of') === false
+					strpos($error, '"'._('Host group limit').'": '._('value must be one of')) === false
 				)
 			);
 		}
@@ -165,3 +192,4 @@ class WidgetForm extends CWidgetForm {
 		return $errors;
 	}
 }
+

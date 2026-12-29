@@ -28,6 +28,20 @@ class WidgetView extends CControllerDashboardWidgetView {
 	}
 
 	protected function doAction(): void {
+		// Toggle-off sentinel: Top items / RME Table / Host navigator broadcast '000000' on _hostid(s) /
+		// _hostgroupid(s) when the user re-clicks the active row/group to deselect it. API_IDS validation
+		// collapses that to 0 by the time it reaches here. Treat any zero id as "nothing on this channel" -
+		// strip and fall back to whatever other host scope is still populated - instead of literally
+		// filtering to a non-existent id. Real host/group ids are never 0.
+		foreach (['override_hostid', 'hostids', 'groupids'] as $f) {
+			if (array_key_exists($f, $this->fields_values) && is_array($this->fields_values[$f])) {
+				$this->fields_values[$f] = array_values(array_filter(
+					$this->fields_values[$f],
+					static fn($id): bool => $id != 0
+				));
+			}
+		}
+
 		$data = [
 			'name' => $this->getInput('name', $this->widget->getDefaultName()),
 			'user' => [
@@ -43,7 +57,84 @@ class WidgetView extends CControllerDashboardWidgetView {
 			);
 		}
 
+		// Expanded-group state rides EVERY response, not just the with_config first load:
+		// each refresh rebuilds the tree and must know which groups to keep open.
+		$data['vars']['open_groups'] = $this->getOpenGroups($this->hasInput('widgetid')
+			? $this->getInput('widgetid')
+			: null
+		);
+
+		// Last-selection memory (see actions/SelectionStore.php): global per-user profile keys,
+		// shared across dashboards and navigator variants. The client applies them on load only
+		// when the stored id exists in this widget's current scope and 'no_select_first_entry'
+		// is off.
+		$data['vars']['last_selection'] = [
+			'hostid' => CProfile::get('web.navigator.last.hostid', ''),
+			'hostgroupid' => CProfile::get('web.navigator.last.hostgroupid', '')
+		];
+
+		// CSRF token scoped to the selection-store action. The generic 'widget' token is enough
+		// for core controllers (per-segment CSRF fallback) but module-namespaced controllers are
+		// checked against the full action name only (CController::checkCsrfToken), so an
+		// action-scoped token is required there. Issued for both variants for symmetry.
+		$data['vars']['selection_csrf'] = \CCsrfTokenHelper::get('widget.hostandgrpnavigatorrme.selection');
+
 		$this->setResponse(new CControllerResponseData($data));
+	}
+
+	/**
+	 * Per-host worst problem severity over the widget's group scope.
+	 * Suppression and severity rules match the badge fetch; scope is the group
+	 * filter only (wider than the host filters - callers intersect via host.get).
+	 *
+	 * @return array  hostid => ['severity' => int, 'count' => int (at that severity)]
+	 */
+	private function getHostProblemSeverities(?array $groupids): array {
+		$problems = API::Problem()->get([
+			'output' => ['objectid', 'severity'],
+			'source' => EVENT_SOURCE_TRIGGERS,
+			'object' => EVENT_OBJECT_TRIGGER,
+			'groupids' => $groupids,
+			'suppressed' => $this->fields_values['problems'] == WidgetForm::PROBLEMS_UNSUPPRESSED ? false : null,
+			'severities' => $this->fields_values['severities'] ?: null,
+			'symptom' => false
+		]);
+
+		if (!$problems) {
+			return [];
+		}
+
+		$triggers = API::Trigger()->get([
+			'output' => [],
+			'selectHosts' => ['hostid'],
+			'triggerids' => array_unique(array_column($problems, 'objectid')),
+			'skipDependent' => true,
+			'monitored' => true,
+			'preservekeys' => true
+		]);
+
+		$map = [];
+
+		foreach ($problems as $problem) {
+			if (!array_key_exists($problem['objectid'], $triggers)) {
+				continue;
+			}
+
+			$severity = (int) $problem['severity'];
+
+			foreach ($triggers[$problem['objectid']]['hosts'] as $trigger_host) {
+				$hostid = $trigger_host['hostid'];
+
+				if (!array_key_exists($hostid, $map) || $severity > $map[$hostid]['severity']) {
+					$map[$hostid] = ['severity' => $severity, 'count' => 1];
+				}
+				elseif ($severity == $map[$hostid]['severity']) {
+					$map[$hostid]['count']++;
+				}
+			}
+		}
+
+		return $map;
 	}
 
 	private function getHosts(): array {
@@ -59,7 +150,9 @@ class WidgetView extends CControllerDashboardWidgetView {
 			return $no_data;
 		}
 
-		if (!$this->isTemplateDashboard()) {
+		if (!$this->isTemplateDashboard() && $override_hostid === '') {
+			// Safe default: an unscoped widget lists nothing. An override host IS a scope
+			// (it bypasses every filter below), so it must not trip this gate.
 			$c_flds = $this->fields_values;
 			if (!$c_flds['groupids'] && !$c_flds['hosts'] && !$c_flds['host_tags'] && !$c_flds['host_groups_only']) {
 				return $no_data;
@@ -92,19 +185,40 @@ class WidgetView extends CControllerDashboardWidgetView {
 
 		$hosts = [];
 		$groupids = $this->fields_values['groupids']
-			? getSubgroups($this->fields_values['groupids'])
+			? getSubGroups($this->fields_values['groupids'])
 			: null;
 
 		$exclude_groupids = $this->fields_values['exclude_groupids']
-			? getSubgroups($this->fields_values['exclude_groupids'])
+			? getSubGroups($this->fields_values['exclude_groupids'])
 			: null;
 
+		$order_by_severity = $override_hostid === '' && !$this->isTemplateDashboard()
+			&& $this->fields_values['problems'] != WidgetForm::PROBLEMS_NONE
+			&& ($this->fields_values['order_by'] ?? WidgetForm::ORDER_BY_NAME) == WidgetForm::ORDER_BY_SEVERITY;
+
+		$problems_only = $override_hostid === '' && !$this->isTemplateDashboard()
+			&& $this->fields_values['problems'] != WidgetForm::PROBLEMS_NONE
+			&& !empty($this->fields_values['problems_only']);
+
+		// Worst-severity map for ordering/filtering: scoped by the group filter only
+		// (wider than the host filters the host query below intersects), suppression
+		// and severity rules identical to the badge fetch.
+		$severity_map = ($order_by_severity || $problems_only)
+			? $this->getHostProblemSeverities($groupids)
+			: [];
+
+		$severity_scope_exceeded = false;
+
+		if ($problems_only && !$severity_map) {
+			return $no_data;
+		}
 
 		if ($override_hostid === '' && !$this->isTemplateDashboard()) {
-
-			// Get hosts from host pattern and search narrowing criteria.
-			$hosts = API::Host()->get([
-				'output' => ['groupid'],
+			// One query carries both the scope filters and the status/maintenance filter -
+			// a separate scope-only pass has no limit, so it would materialize every
+			// matching host per refresh just to feed its keys back into a second query.
+			$host_query_params = [
+				'output' => $output,
 				'groupids' => $groupids,
 				'evaltype' => $this->fields_values['host_tags_evaltype'],
 				'tags' => $this->fields_values['host_tags'] ?: null,
@@ -114,39 +228,62 @@ class WidgetView extends CControllerDashboardWidgetView {
 				'searchByAny' => true,
 				'searchWildcardsEnabled' => true,
 				'severities' => $this->fields_values['severities'] ?: null,
-				'preservekeys' => true,
-				'selectHostGroups' => ['groupid']
-			]);
-
-			if (!$hosts) {
-				return $no_data;
-			}
-
-			// Get additional info for narrowed down hosts and filter them by status and maintenance status.
-			$host_query_params = [
-				'output' => $output,
-				'hostids' => array_keys($hosts),
 				'filter' => [
 					'status' => $this->fields_values['status'] == WidgetForm::HOST_STATUS_ANY
 						? null
 						: $this->fields_values['status'],
 					'maintenance_status' => $is_show_in_maintenance_on ? null : HOST_MAINTENANCE_STATUS_OFF
 				],
-				'selectHostGroups' => ($group_by_host_groups || $this->fields_values['host_groups_only'])
+				'selectHostGroups' => ($group_by_host_groups || $this->fields_values['host_groups_only']
+						|| $exclude_groupids)
 					? ['groupid', 'name']
 					: null,
 				'selectTags' => $tags_to_keep ? ['tag', 'value'] : null,
 				'sortfield' => 'name'
 			];
 
+			if ($problems_only) {
+				// Pre-limit filter: the host population IS the problem-bearing set, so
+				// the limit and its truncation note count what the board actually shows.
+				$host_query_params['hostids'] = array_keys($severity_map);
+			}
+
 			// When grouping by host groups only, we need all hosts to accurately count unique
 			// groups before applying the group-level limit. Otherwise, cap at show_lines + 1
-			// so we can detect if the host limit is exceeded.
-			if (!$this->fields_values['host_groups_only']) {
+			// so we can detect if the host limit is exceeded. A name-ordered API limit would
+			// truncate before the severity sort, so in severity order over the filtered
+			// (bounded) population the limit is applied after sorting instead.
+			if (!$this->fields_values['host_groups_only'] && !($order_by_severity && $problems_only)) {
 				$host_query_params['limit'] = $this->fields_values['show_lines'] + 1;
 			}
 
 			$hosts = API::Host()->get($host_query_params);
+
+			if (!$hosts) {
+				return $no_data;
+			}
+
+			if ($order_by_severity && !$problems_only && !$this->fields_values['host_groups_only']) {
+				// The base query is name-limited; union in the scope-filtered
+				// problem-bearing hosts (bounded by active problems) so the worst host
+				// can never be cut by name-order truncation.
+				$severity_scope_exceeded = count($hosts) > $this->fields_values['show_lines'];
+
+				if ($severity_map) {
+					$problem_hosts = API::Host()->get(
+						['hostids' => array_keys($severity_map)]
+							+ array_diff_key($host_query_params, ['limit' => true])
+					);
+
+					$hosts_by_id = [];
+
+					foreach (array_merge($hosts, $problem_hosts) as $host) {
+						$hosts_by_id[$host['hostid']] = $host;
+					}
+
+					$hosts = array_values($hosts_by_id);
+				}
+			}
 		}
 		elseif ($override_hostid !== '') {
 			$hosts = API::Host()->get([
@@ -179,12 +316,51 @@ class WidgetView extends CControllerDashboardWidgetView {
 						}
 						$hosts[$host_index]['hostgroups'] = $hostgroups;
 					}
+
+					// A host with no membership left is excluded itself - flat
+					// mode renders hosts without consulting groups, so the
+					// membership trim alone would leave it listed.
+					if (!$hostgroups) {
+						unset($hosts[$host_index]);
+					}
 				}
+			}
+
+			$hosts = array_values($hosts);
+
+			// The membership list was only fetched here for the exclusion trim. The flat
+			// path must not see it: the client treats a host carrying 'hostgroups' as a
+			// grouped-tree node and dereferences a parent that does not exist.
+			if (!$group_by_host_groups && !$this->fields_values['host_groups_only']) {
+				foreach ($hosts as &$host) {
+					unset($host['hostgroups']);
+				}
+				unset($host);
 			}
 		}
 
-		CArrayHelper::sort($hosts, ['name']);
-		$hosts = array_values($hosts);
+		if ($order_by_severity) {
+			// Worst severity first, count at that severity then natural name as
+			// tiebreaks; hosts without matching problems keep name order at the end
+			// (directional-sort rule: no-data entries trail).
+			usort($hosts, static function (array $a, array $b) use ($severity_map): int {
+				$pa = $severity_map[$a['hostid']] ?? null;
+				$pb = $severity_map[$b['hostid']] ?? null;
+
+				if ($pa === null || $pb === null) {
+					return (($pa === null) <=> ($pb === null)) ?: strnatcasecmp($a['name'], $b['name']);
+				}
+
+				return ($pb['severity'] <=> $pa['severity'])
+					?: ($pb['count'] <=> $pa['count'])
+					?: strnatcasecmp($a['name'], $b['name']);
+			});
+			$hosts = array_values($hosts);
+		}
+		else {
+			CArrayHelper::sort($hosts, ['name']);
+			$hosts = array_values($hosts);
+		}
 
 		$hostgroup_names = [];
 		foreach ($hosts as $host) {
@@ -214,12 +390,19 @@ class WidgetView extends CControllerDashboardWidgetView {
 			}
 		}
 
-		$all_hostgroups = API::Hostgroup()->get([
-			'output' => ['groupid', 'name'],
-			'filter' => [
-				'name' => array_values($hostgroups_to_check)
-			]
-		]);
+		// Only the grouping paths consume this lookup - and an empty name list would be
+		// dropped by the API's filter handling, degenerating the call into a fetch of
+		// every visible host group.
+		$all_hostgroups = [];
+
+		if (($group_by_host_groups || $this->fields_values['host_groups_only']) && $hostgroups_to_check) {
+			$all_hostgroups = API::Hostgroup()->get([
+				'output' => ['groupid', 'name'],
+				'filter' => [
+					'name' => array_values($hostgroups_to_check)
+				]
+			]);
+		}
 
 		if ($group_by_host_groups) {
 			foreach ($hosts as &$host) {
@@ -227,7 +410,7 @@ class WidgetView extends CControllerDashboardWidgetView {
 
 				foreach ($host['hostgroups'] as $hostgroup) {
 					foreach ($all_hostgroups as $group) {
-						if ($this->containsSubstring($hostgroup['name'], $group['name'])) {
+						if ($this->isPathAncestorOrSelf($hostgroup['name'], $group['name'])) {
 							$extra_groups[] = $group;
 						}
 					}
@@ -272,7 +455,9 @@ class WidgetView extends CControllerDashboardWidgetView {
 						}
 					}
 
-					usort($all_visible_groups, static fn($a, $b) => strcmp($a['name'], $b['name']));
+					// Natural case-insensitive order, matching the client's rendered sort -
+					// the limit slice and the display must agree on the boundary.
+					usort($all_visible_groups, static fn($a, $b) => strnatcasecmp($a['name'], $b['name']));
 
 					$kept_groupids = array_flip(
 						array_column(array_slice($all_visible_groups, 0, $group_limit), 'groupid')
@@ -302,7 +487,7 @@ class WidgetView extends CControllerDashboardWidgetView {
 
 						foreach ($host['hostgroups'] as $hostgroup) {
 							foreach ($all_hostgroups as $group) {
-								if ($this->containsSubstring($hostgroup['name'], $group['name'])) {
+								if ($this->isPathAncestorOrSelf($hostgroup['name'], $group['name'])) {
 									$extra_groups[$group['groupid']] = $group;
 								}
 							}
@@ -313,6 +498,18 @@ class WidgetView extends CControllerDashboardWidgetView {
 					unset($host);
 				}
 			}
+			elseif ($order_by_severity) {
+				// Severity mode caps after the sort (the union can exceed by more than
+				// one row); a full name-limited base query also means matching hosts
+				// exist beyond the fetch window even when the union fits.
+				if (count($hosts) > $this->fields_values['show_lines']) {
+					$is_limit_exceeded = true;
+					$hosts = array_slice($hosts, 0, $this->fields_values['show_lines']);
+				}
+				elseif ($severity_scope_exceeded) {
+					$is_limit_exceeded = true;
+				}
+			}
 			elseif (count($hosts) > $this->fields_values['show_lines']) {
 				$is_limit_exceeded = true;
 				array_pop($hosts);
@@ -320,7 +517,6 @@ class WidgetView extends CControllerDashboardWidgetView {
 		}
 
 		if ($group_by_severity) {
-			// Select triggers and problems to calculate number of problems for each host.
 			$triggers = API::Trigger()->get([
 				'output' => [],
 				'selectHosts' => ['hostid'],
@@ -340,7 +536,6 @@ class WidgetView extends CControllerDashboardWidgetView {
 				'symptom' => false
 			]);
 
-			// Group all problems per host per severity.
 			$host_problems = [];
 
 			foreach ($problems as $problem) {
@@ -363,7 +558,6 @@ class WidgetView extends CControllerDashboardWidgetView {
 				if ($group_by_severity) {
 					$host['problem_count'] = array_fill(TRIGGER_SEVERITY_NOT_CLASSIFIED, TRIGGER_SEVERITY_COUNT, 0);
 
-					// Count the number of problems (as value) per severity (as key).
 					if ($host_problems && array_key_exists($host['hostid'], $host_problems)) {
 						foreach ($host_problems[$host['hostid']] as $severity => $problems) {
 							$host['problem_count'][$severity] = count($problems);
@@ -420,7 +614,7 @@ class WidgetView extends CControllerDashboardWidgetView {
 		];
 	}
 
-	private function getConfig(?string $widgetid = null): array {
+	private function getOpenGroups(?string $widgetid): array {
 		$open_groups = [];
 
 		if ($widgetid !== null) {
@@ -434,6 +628,12 @@ class WidgetView extends CControllerDashboardWidgetView {
 				}
 			}
 		}
+
+		return $open_groups;
+	}
+
+	private function getConfig(?string $widgetid = null): array {
+		$open_groups = $this->getOpenGroups($widgetid);
 
 		$severities = [];
 
@@ -458,7 +658,11 @@ class WidgetView extends CControllerDashboardWidgetView {
 		];
 	}
 
-	private function containsSubstring($string, $substring) {
-		return strpos($string, $substring) !== false;
+	private function isPathAncestorOrSelf($group_name, $ancestor_name) {
+		// Ancestor = full '/'-separated path prefix: 'Berlin' is an ancestor of
+		// 'Berlin/x'; 'Lin' is not (substring matches attached unrelated trees).
+		return $group_name === $ancestor_name
+			|| strpos($group_name, $ancestor_name.'/') === 0;
 	}
 }
+
