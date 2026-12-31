@@ -4,7 +4,6 @@
 namespace Modules\HostAndGroupNavigator\Actions;
 
 use API,
-	CArrayHelper,
 	CControllerDashboardWidgetView,
 	CControllerResponseData,
 	CProfile,
@@ -205,6 +204,11 @@ class WidgetView extends CControllerDashboardWidgetView {
 			&& $this->fields_values['problems'] != WidgetForm::PROBLEMS_NONE
 			&& !empty($this->fields_values['problems_only']);
 
+		// Pin patterns reorder only - they never widen the population past the filters.
+		$pin_patterns = $override_hostid === '' && !$this->isTemplateDashboard()
+			? array_values(array_filter($this->fields_values['pin_hosts'] ?? [], static fn($p): bool => $p !== ''))
+			: [];
+
 		// Worst-severity map for ordering/filtering: scoped by the group filter only
 		// (wider than the host filters the host query below intersects), suppression
 		// and severity rules identical to the badge fetch.
@@ -212,11 +216,64 @@ class WidgetView extends CControllerDashboardWidgetView {
 			? $this->getHostProblemSeverities($groupids)
 			: [];
 
-		$severity_scope_exceeded = false;
-
 		if ($problems_only && !$severity_map) {
 			return $no_data;
 		}
+
+		$pin_regexes = array_map(
+			static fn(string $p): string => '/^'.str_replace('\*', '.*', preg_quote($p, '/')).'$/i',
+			$pin_patterns
+		);
+
+		$pin_cache = [];
+
+		$is_pinned = static function(array $host) use ($pin_regexes, &$pin_cache): bool {
+			if (!array_key_exists($host['hostid'], $pin_cache)) {
+				$pin_cache[$host['hostid']] = false;
+
+				foreach ($pin_regexes as $regex) {
+					if (preg_match($regex, $host['name'])) {
+						$pin_cache[$host['hostid']] = true;
+						break;
+					}
+				}
+			}
+
+			return $pin_cache[$host['hostid']];
+		};
+
+		// One comparator for both the limit-window cut and the rendered order: pinned block
+		// first, then the "Order hosts by" mode. In severity mode hosts without matching
+		// problems trail in name order (directional-sort rule: no-data entries trail).
+		$order_cmp = static function(array $a, array $b) use ($pin_regexes, $is_pinned, $order_by_severity,
+				$order_by_name_desc, $severity_map): int {
+			if ($pin_regexes) {
+				$cmp = $is_pinned($b) <=> $is_pinned($a);
+
+				if ($cmp != 0) {
+					return $cmp;
+				}
+			}
+
+			if ($order_by_severity) {
+				$pa = $severity_map[$a['hostid']] ?? null;
+				$pb = $severity_map[$b['hostid']] ?? null;
+
+				if ($pa === null || $pb === null) {
+					return (($pa === null) <=> ($pb === null)) ?: strnatcasecmp($a['name'], $b['name']);
+				}
+
+				return ($pb['severity'] <=> $pa['severity'])
+					?: ($pb['count'] <=> $pa['count'])
+					?: strnatcasecmp($a['name'], $b['name']);
+			}
+
+			return $order_by_name_desc
+				? strnatcasecmp($b['name'], $a['name'])
+				: strnatcasecmp($a['name'], $b['name']);
+		};
+
+		$window_exceeded = false;
 
 		if ($override_hostid === '' && !$this->isTemplateDashboard()) {
 			// Name patterns are resolved in a scope-only pass: 'searchByAny' ORs the
@@ -270,10 +327,7 @@ class WidgetView extends CControllerDashboardWidgetView {
 					: null,
 				'selectTags' => $tags_to_keep ? ['tag', 'value'] : null,
 				'selectedInheritedTags' => $tags_to_keep ? ['tag', 'value'] : null,
-				'sortfield' => 'name',
-				// Descending name order flips the fetch too: the show_lines limit below is a
-				// window on this query, so it must be cut from the descending end of the list.
-				'sortorder' => $order_by_name_desc ? ZBX_SORT_DOWN : ZBX_SORT_UP
+				'sortfield' => 'name'
 			];
 
 			if ($problems_only) {
@@ -288,49 +342,59 @@ class WidgetView extends CControllerDashboardWidgetView {
 				}
 			}
 
-			// When grouping by host groups only, we need all hosts to accurately count unique
-			// groups before applying the group-level limit. Otherwise, cap at show_lines + 1
-			// so we can detect if the host limit is exceeded. A name-ordered API limit would
-			// truncate before the severity sort, so in severity order over the filtered
-			// (bounded) population the limit is applied after sorting instead.
-			if (!$this->fields_values['host_groups_only'] && !($order_by_severity && $problems_only)) {
-				$host_query_params['limit'] = $this->fields_values['show_lines'] + 1;
+			// When grouping by host groups only, all hosts are needed to count unique groups 
+			// before the group-level limit. Otherwise the host limit is resolved here as an
+			// exact window: a light id+name pass over the full population, cut with the
+			// display comparator. An SQL 'limit' cannot do this - hosts.name is utf8mb4_bin,
+			// so the SQL window is cut case-sensitively (uppercase before lowercase) and
+			// drops hosts that belong in the case-insenstive top-N; hosts removed by the
+			// exclusion trim below would under-fill it as well
+			if (!$this->fields_values['host_groups_only']) {
+				$candidates = API::Host()->get([
+					'output' => ['name'],
+					'hostids' => $host_query_params['hostids'],
+					'groupids' => $groupids,
+					'evaltype' => $this->fields_values['host_tags_evaltype'],
+					'tags' => $this->fields_values['host_tags'] ?: null,
+					'inheritedTags' => true,
+					'severities' => $this->fields_values['severities'] ?: null,
+					'filter' => $host_query_params['filter'],
+					'selectHostGroups' => $exclude_groupids ? ['groupid'] : null,
+					'preservekeys' => true
+				]);
+
+				if ($exclude_groupids) {
+					// Fully-excluded hosts leave the population before the window is cut.
+					$candidates = array_filter($candidates,
+						static function(array $host) use ($exclude_groupids): bool {
+							foreach ($host['hostgroups'] as $hostgroup) {
+								if (!in_array($hostgroup['groupid'], $exclude_groupids)) {
+									return true;
+								}
+							}
+
+							return false;
+						}
+					);
+				}
+
+				if (!$candidates) {
+					return $no_data;
+				}
+
+				usort($candidates, $order_cmp);
+
+				$window_exceeded = count($candidates) > $this->fields_values['show_lines'];
+
+				$host_query_params['hostids'] = array_column(
+					array_slice($candidates, 0, $this->fields_values['show_lines']), 'hostid'
+				);
 			}
 
 			$hosts = API::Host()->get($host_query_params);
 
 			if (!$hosts) {
 				return $no_data;
-			}
-
-			if ($order_by_severity && !$problems_only && !$this->fields_values['host_groups_only']) {
-				// The base query is name-limited; union in the scope-filtered
-				// problem-bearing hosts (bounded by active problems) so the worst host
-				// can never be cut by name-order truncation.
-				$severity_scope_exceeded = count($hosts) > $this->fields_values['show_lines'];
-
-				if ($severity_map) {
-					// The union query keeps the pattern scope: problem hosts outside it
-					// must not ride in
-					$problem_hostids = $scope_hostids === null
-						? array_keys($severity_map)
-						: array_values(array_intersect($scope_hostids, array_keys($severity_map)));
-					
-					$problem_hosts = $problem_hostids
-						? API::Host()->get(
-							['hostids' => $problem_hostids]
-								+ array_diff_key($host_query_params, ['limit' => true, 'hostids' => true])
-						)
-						: [];
-
-					$hosts_by_id = [];
-
-					foreach (array_merge($hosts, $problem_hosts) as $host) {
-						$hosts_by_id[$host['hostid']] = $host;
-					}
-
-					$hosts = array_values($hosts_by_id);
-				}
 			}
 		}
 		elseif ($override_hostid !== '') {
@@ -388,32 +452,10 @@ class WidgetView extends CControllerDashboardWidgetView {
 			}
 		}
 
-		if ($order_by_severity) {
-			// Worst severity first, count at that severity then natural name as
-			// tiebreaks; hosts without matching problems keep name order at the end
-			// (directional-sort rule: no-data entries trail).
-			usort($hosts, static function (array $a, array $b) use ($severity_map): int {
-				$pa = $severity_map[$a['hostid']] ?? null;
-				$pb = $severity_map[$b['hostid']] ?? null;
-
-				if ($pa === null || $pb === null) {
-					return (($pa === null) <=> ($pb === null)) ?: strnatcasecmp($a['name'], $b['name']);
-				}
-
-				return ($pb['severity'] <=> $pa['severity'])
-					?: ($pb['count'] <=> $pa['count'])
-					?: strnatcasecmp($a['name'], $b['name']);
-			});
-			$hosts = array_values($hosts);
-		}
-		elseif ($order_by_name_desc) {
-			// Exact mirror of the ascending path's collation
-			usort($hosts, static fn(array $a, array $b): int => strnatcasecmp($b['name'], $a['name']));
-		}
-		else {
-			CArrayHelper::sort($hosts, ['name']);
-			$hosts = array_values($hosts);
-		}
+		// Same comparator as the window cut above, so the rows shown are exactly the rows
+		// the window kept, in the same order.
+		usort($hosts, $order_cmp);
+		$hosts = array_values($hosts);
 
 		$hostgroup_names = [];
 		foreach ($hosts as $host) {
@@ -551,21 +593,10 @@ class WidgetView extends CControllerDashboardWidgetView {
 					unset($host);
 				}
 			}
-			elseif ($order_by_severity) {
-				// Severity mode caps after the sort (the union can exceed by more than
-				// one row); a full name-limited base query also means matching hosts
-				// exist beyond the fetch window even when the union fits.
-				if (count($hosts) > $this->fields_values['show_lines']) {
-					$is_limit_exceeded = true;
-					$hosts = array_slice($hosts, 0, $this->fields_values['show_lines']);
-				}
-				elseif ($severity_scope_exceeded) {
-					$is_limit_exceeded = true;
-				}
-			}
-			elseif (count($hosts) > $this->fields_values['show_lines']) {
+			elseif ($window_exceeded) {
+				// The window pass already cut the list to show_lines in display order;
+				// only the truncation note is decided here.
 				$is_limit_exceeded = true;
-				array_pop($hosts);
 			}
 		}
 
