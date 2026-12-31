@@ -36,6 +36,7 @@ class WidgetForm extends CWidgetForm {
 
 	public const ORDER_BY_NAME = 0;
 	public const ORDER_BY_SEVERITY = 1;
+	public const ORDER_BY_NAME_DESC = 2;
 
 	private const LINES_MIN = 1;
 	private const LINES_MAX = 50000;
@@ -113,9 +114,14 @@ class WidgetForm extends CWidgetForm {
 			->addField($this->isTemplateDashboard()
 				? null
 				: (new CWidgetFieldRadioButtonList('order_by', _('Order hosts by'), [
-					self::ORDER_BY_NAME => _('Name'),
+					self::ORDER_BY_NAME => _('Name (ascending)'),
+					self::ORDER_BY_NAME_DESC => _('Name (descending)'),
 					self::ORDER_BY_SEVERITY => _('Problem severity')
 				]))->setDefault(self::ORDER_BY_NAME)
+			)
+			->addField($this->isTemplateDashboard()
+				? null
+				: new CWidgetFieldPatternSelectHost('pin_hosts', _('Pin to top'))
 			)
 			->addField($this->isTemplateDashboard()
 				? null
