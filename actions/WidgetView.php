@@ -214,19 +214,44 @@ class WidgetView extends CControllerDashboardWidgetView {
 		}
 
 		if ($override_hostid === '' && !$this->isTemplateDashboard()) {
-			// One query carries both the scope filters and the status/maintenance filter -
-			// a separate scope-only pass has no limit, so it would materialize every
-			// matching host per refresh just to feed its keys back into a second query.
+			// Name patterns are resolved in a scope-only pass: 'searchByAny' ORs the
+			// patterns together, but the API also ORs 'search' against 'filter' under
+			// that flag, so sharing one query with the status/maintenance filter turns
+			// the filter off (and dilutes the pattern scope). Same two-pass shape as
+			// the stock host navigator.
+			$search_names = in_array('*', $this->fields_values['hosts'], true)
+				? null
+				: ($this->fields_values['hosts'] ?: null);
+
+			$scope_hostids = null;
+
+			if ($search_names !== null) {
+				$scope_hostids = array_keys(API::Host()->get([
+					'output' => [],
+					'groupids' => $groupids,
+					'evaltype' => $this->fields_values['host_tags_evaltype'],
+					'tags' => $this->fields_values['host_tags'] ?: null,
+					'inheritedTags' => true,
+					'search' => ['name' => $search_names],
+					'searchByAny' => true,
+					'searchWildcardsEnabled' => true,
+					'preservekeys' => true
+				]));
+
+				if (!$scope_hostids) {
+					return $no_data;
+				}
+			}
+			
 			$host_query_params = [
 				'output' => $output,
+				'hostids' => $scope_hostids,
 				'groupids' => $groupids,
 				'evaltype' => $this->fields_values['host_tags_evaltype'],
 				'tags' => $this->fields_values['host_tags'] ?: null,
-				'search' => [
-					'name' => in_array('*', $this->fields_values['hosts'], true) ? null : $this->fields_values['hosts']
-				],
-				'searchByAny' => true,
-				'searchWildcardsEnabled' => true,
+				// Template-inherited tags count as host tags for the filter (and for grouping via
+				// selectInheritedTags below) - supported by host.get on 7.4 and 8.0 alike.
+				'inheritedTags' => true,
 				'severities' => $this->fields_values['severities'] ?: null,
 				'filter' => [
 					'status' => $this->fields_values['status'] == WidgetForm::HOST_STATUS_ANY
@@ -239,13 +264,20 @@ class WidgetView extends CControllerDashboardWidgetView {
 					? ['groupid', 'name']
 					: null,
 				'selectTags' => $tags_to_keep ? ['tag', 'value'] : null,
+				'selectedInheritedTags' => $tags_to_keep ? ['tag', 'value'] : null,
 				'sortfield' => 'name'
 			];
 
 			if ($problems_only) {
 				// Pre-limit filter: the host population IS the problem-bearing set, so
 				// the limit and its truncation note count what the board actually shows.
-				$host_query_params['hostids'] = array_keys($severity_map);
+				$host_query_params['hostids'] = $scope_hostids === null
+					? array_keys($severity_map)
+					: array_values(array_intersect($scope_hostids, array_keys($severity_map)));
+
+				if (!$host_query_params['hostids']) {
+					return $no_data;
+				}
 			}
 
 			// When grouping by host groups only, we need all hosts to accurately count unique
@@ -270,10 +302,18 @@ class WidgetView extends CControllerDashboardWidgetView {
 				$severity_scope_exceeded = count($hosts) > $this->fields_values['show_lines'];
 
 				if ($severity_map) {
-					$problem_hosts = API::Host()->get(
-						['hostids' => array_keys($severity_map)]
-							+ array_diff_key($host_query_params, ['limit' => true])
-					);
+					// The union query keeps the pattern scope: problem hosts outside it
+					// must not ride in
+					$problem_hostids = $scope_hostids === null
+						? array_keys($severity_map)
+						: array_values(array_intersect($scope_hostids, array_keys($severity_map)));
+					
+					$problem_hosts = $problem_hostids
+						? API::Host()->get(
+							['hostids' => $problem_hostids]
+								+ array_diff_key($host_query_params, ['limit' => true, 'hostids' => true])
+						)
+						: [];
 
 					$hosts_by_id = [];
 
@@ -294,7 +334,8 @@ class WidgetView extends CControllerDashboardWidgetView {
 					'maintenance_status' => $is_show_in_maintenance_on ? null : HOST_MAINTENANCE_STATUS_OFF
 				],
 				'selectHostGroups' => $group_by_host_groups ? ['groupid', 'name'] : null,
-				'selectTags' => $tags_to_keep ? ['tag', 'value'] : null
+				'selectTags' => $tags_to_keep ? ['tag', 'value'] : null,
+				'selectInheritedTags' => $tags_to_keep ? ['tag', 'value'] : null
 			]);
 		}
 
@@ -523,6 +564,8 @@ class WidgetView extends CControllerDashboardWidgetView {
 				'hostids' => array_column($hosts, 'hostid'),
 				'skipDependent' => true,
 				'monitored' => true,
+				// Only triggers currently in problem state can carry the problems counted below.
+				'filter' => ['value' => TRIGGER_VALUE_TRUE],
 				'preservekeys' => true
 			]);
 
@@ -550,6 +593,17 @@ class WidgetView extends CControllerDashboardWidgetView {
 		if ($group_by_severity || $is_show_in_maintenance_on || $tags_to_keep || $group_by_host_groups) {
 			foreach ($hosts as &$host) {
 				if ($tags_to_keep) {
+					// Template-inherited tags count as host tags for grouping; dedupe by exact
+					// {tag, value} pair. Inline merge - the 8.0 core helper for this does not
+					// exist on 7.4
+					$pairs = [];
+
+					foreach (array_merge($host['inheritedTags'] ?? [], $host['tags'] ?? []) as $tag) {
+						$pairs[$tag['tag']."\x1f".$tag['value']] = ['tag' => $tag['tag'], 'value' => $tag['value']];
+					}
+
+					unset($host['inheritedTags']);
+					
 					$host['tags'] = array_values(array_filter($host['tags'], function($tag) use ($tags_to_keep) {
 						return in_array($tag['tag'], $tags_to_keep, true);
 					}));
@@ -665,4 +719,3 @@ class WidgetView extends CControllerDashboardWidgetView {
 			|| strpos($group_name, $ancestor_name.'/') === 0;
 	}
 }
-
