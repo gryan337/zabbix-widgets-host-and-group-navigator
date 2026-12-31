@@ -37,7 +37,7 @@ html {
   --rme-hgn-primary: #d9a500;
 }
 
-html[theme="dark-theme"] {
+html:is([theme="dark-theme"],  [theme="dark-classic-theme"]) {
   --rme-hgn-bg: #2b2b2b;
   --rme-hgn-border: #454545;
   --rme-hgn-fg: #f2f2f2;
@@ -55,6 +55,26 @@ html[theme="dark-theme"] {
   --rme-hgn-scroll-thumb: #5a6a7e;
   --rme-hgn-scroll-thumb-hover: #7a90a8;
   --rme-hgn-primary: #ffcc00;
+}
+
+html[theme="dark-blue-theme"] {
+  --rme-hgn-bg: #001f42;
+  --rme-hgn-border: #003a7a;
+  --rme-hgn-fg: #e5f1ff;
+  --rme-hgn-fg-secondary: #939ca4;
+  --rme-hgn-select: #c4ddff;
+  --rme-hgn-select-halo: rgba(255, 255, 255, 0.9);
+  --rme-hgn-hover-bg: #004fa8;
+  --rme-hgn-btn-hover-fg: #e5f1ff;
+  --rme-hgn-btn-hover-bg: #004fa8;
+  --rme-hgn-ring: rgba(61, 152, 255, 0.35);
+  --rme-hgn-boundary: rgba(255, 255, 255, 0.45);
+  --rme-hgn-chip-bg: #003a7a;
+  --rme-hgn-popup-bg: #001f42;
+  --rme-hgn-popup-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
+  --rme-hgn-scroll-thumb: rgba(0, 79, 168, 0.85);
+  --rme-hgn-scroll-thumb-hover: #004fa8;
+  --rme-hgn-primary: #ffc859;
 }
 
 html[theme="hc-dark"] {
@@ -136,6 +156,41 @@ html[theme="hc-light"] {
    never paints (old rule was a visual no-op). Stops are the teal pair darkened ~9% per channel. */
 .nav-selected:hover {
   background: linear-gradient(to right, #354961, #53afad);
+}
+
+/* Dark-blue keeps the group-selection gradient in the theme's own hue: button-hover blue
+   sweeping into the menu-hover blue. */
+html[theme="dark-blue-theme"] .nav-selected {
+  background: linear-gradient(to right, #0066d9, #3d98ff);
+  box-shadow: 0 0 8px rgba(61, 152, 255, 0.5);
+}
+
+html[theme="dark-blue-theme"] .nav-selected:hover {
+  background: linear-gradient(to right, #005dc5, #378ae8);
+}
+
+/* The dark themes take the family dark selected yellow instead of Core's: blue/hc themes keep the core
+   paint. Scoped to this widget's roots (grid contents + header-pin popover) so stock
+   navigators keep core behavior. */
+html:is([theme="dark-theme"], [theme="dark-classic-theme"])
+:is(div.dashboard-widget-hostandgrpnavigatorrme, .hostnav-header-popover)
+.navigation-tree .navigation-tree-node-is-selected > .navigation-tree-node-info,
+html:is([theme="dark-theme"], [theme="dark-classic-theme"])
+:is(div.dashboard-widget-hostandgrpnavigatorrme, .hostnav-header-popover)
+.navigation-tree .navigation-tree-node-is-selected > .navigation-tree-node-info:hover {
+  /* 7.4 core gold reads as a selection without shouting over the row text. */
+  background-color: #2f280a;
+}
+
+/* Dark-blue stays in its own hue: a yellow fill blashes on the navy surfact, and the core
+   8.0 paint is too faint to read. */
+html[theme="dark-blue-theme"]
+:is(div.dashboard-widget-hostandgrpnavigatorrme, .hostnav-header-popover)
+.navigation-tree .navigation-tree-node-is-selected > .navigation-tree-node-info,
+html[theme="dark-blue-theme"]
+:is(div.dashboard-widget-hostandgrpnavigatorrme, .hostnav-header-popover)
+.navigation-tree .navigation-tree-node-is-selected > .navigation-tree-node-info:hover {
+  background-color: #003a7a;
 }
 
 .autocomplete-container {
@@ -427,7 +482,7 @@ html {
   --span-hover-color: var(--span-hover-color-light);
 }
 
-[theme="dark-theme"] {
+:is([theme="dark-theme"], [theme="dark-classic-theme"], [theme="dark-blue-theme"]) {
   --span-hover-bg: var(--span-hover-bg-dark);
   --span-hover-color: var(--span-hover-color-dark);
 }
