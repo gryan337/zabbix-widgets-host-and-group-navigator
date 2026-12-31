@@ -196,6 +196,11 @@ class WidgetView extends CControllerDashboardWidgetView {
 			&& $this->fields_values['problems'] != WidgetForm::PROBLEMS_NONE
 			&& ($this->fields_values['order_by'] ?? WidgetForm::ORDER_BY_NAME) == WidgetForm::ORDER_BY_SEVERITY;
 
+		// Name ordering needs no problem data, so unlike severity ordering this is not gated
+		// on the Show problems mode.
+		$order_by_name_desc = $override_hostid === '' && !$this->isTemplateDashboard()
+			&& ($this->fields_values['order_by'] ?? WidgetForm::ORDER_BY_NAME) == WidgetForm::ORDER_BY_NAME_DESC;
+
 		$problems_only = $override_hostid === '' && !$this->isTemplateDashboard()
 			&& $this->fields_values['problems'] != WidgetForm::PROBLEMS_NONE
 			&& !empty($this->fields_values['problems_only']);
@@ -265,7 +270,10 @@ class WidgetView extends CControllerDashboardWidgetView {
 					: null,
 				'selectTags' => $tags_to_keep ? ['tag', 'value'] : null,
 				'selectedInheritedTags' => $tags_to_keep ? ['tag', 'value'] : null,
-				'sortfield' => 'name'
+				'sortfield' => 'name',
+				// Descending name order flips the fetch too: the show_lines limit below is a
+				// window on this query, so it must be cut from the descending end of the list.
+				'sortorder' => $order_by_name_desc ? ZBX_SORT_DOWN : ZBX_SORT_UP
 			];
 
 			if ($problems_only) {
@@ -397,6 +405,10 @@ class WidgetView extends CControllerDashboardWidgetView {
 					?: strnatcasecmp($a['name'], $b['name']);
 			});
 			$hosts = array_values($hosts);
+		}
+		elseif ($order_by_name_desc) {
+			// Exact mirror of the ascending path's collation
+			usort($hosts, static fn(array $a, array $b): int => strnatcasecmp($b['name'], $a['name']));
 		}
 		else {
 			CArrayHelper::sort($hosts, ['name']);
