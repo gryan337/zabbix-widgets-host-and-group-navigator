@@ -136,8 +136,9 @@ window.widget_hostandgroupnavigator_form = new class extends CWidgetForm {
 			}
 		}
 
-		// Ordering and problems-only ground on problem data; with Show problems = None
-		// there is nothing to order or filter by, so both disable (never silently ignore).
+		// Severity ordering and problems-only ground on problem data; with Show problems = 
+		// None there is nothing to order or filter by, so they disable (never silently
+		// ignore). Name ordering needs no problem data and stays enabled.
 		const problems_none = this.#form.querySelector('input[name="problems"]:checked')?.value
 			== <?= WidgetForm::PROBLEMS_NONE ?>;
 
@@ -147,7 +148,16 @@ window.widget_hostandgroupnavigator_form = new class extends CWidgetForm {
 		for (const field of this.#form.querySelectorAll('.field-order-by')) {
 			field.style.display = show_host_groups_only ? 'none' : '';
 			for (const input of field.querySelectorAll('input')) {
-				input.disabled = problems_none || show_host_groups_only;
+				const is_severity_order = input.value == <?= WidgetForm::ORDER_BY_SEVERITY ?>;
+				input.disabled = show_host_groups_only || (problems_none && is_severity_order);
+			}
+		}
+
+		// Pinning orders host rows; in groups-only mode there are none.
+		for (const field of this.#form.querySelectorAll('.field-pin-hosts')) {
+			field.style.display = show_host_groups_only ? 'none' : '';
+			for (const input of field.querySelectorAll('input')) {
+				input.disabled = show_host_groups_only;
 			}
 		}
 
