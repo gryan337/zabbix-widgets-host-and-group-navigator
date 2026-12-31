@@ -105,8 +105,21 @@ $form
 			->addRowClass('field-order-by')
 			->setFieldHint(
 				makeHelpIcon([
+					_('Orders the host rows; group folders keep their own name order.'), BR(), BR(),
 					_('"Problem severity" floats the hosts with the worst problems to the top BEFORE the host limit is applied, so the worst hosts are never cut by the limit.'), BR(),
 					_('Hosts without matching problems keep name order at the end.')
+				])
+			)
+		: null
+	)
+	->addField(array_key_exists('pin_hosts', $data['fields'])
+		? (new CWidgetFieldPatternSelectHostView($data['fields']['pin_hosts']))
+			->addRowClass('field-pin-hosts')
+			->setFieldHint(
+				makeHelpIcon([
+					_('Host name patterns ("*" = wildcard). Hosts whose name matches any pattern are pinned to the top of the list; all other hosts follow below.'), BR(),
+					_('Both blocks still follow "Order hosts by", and pinned hosts are never cut by the host limit.'), BR(), BR(),
+					_('Pinning only reorders: hosts excluded by the filters above do not come back.')
 				])
 			)
 		: null
