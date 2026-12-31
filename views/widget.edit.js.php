@@ -1,5 +1,6 @@
 <?php declare(strict_types = 0);
 
+
 use Modules\HostAndGroupNavigator\Includes\WidgetForm;
 
 ?>
@@ -31,6 +32,7 @@ window.widget_hostandgroupnavigator_form = new class extends CWidgetForm {
 	 * @type {HTMLElement[]|null}
 	 */
 	#saved_group_by_rows = null;
+
 
 	init({templateid}) {
 		this.#form = this.getForm();
@@ -139,7 +141,17 @@ window.widget_hostandgroupnavigator_form = new class extends CWidgetForm {
 		const problems_none = this.#form.querySelector('input[name="problems"]:checked')?.value
 			== <?= WidgetForm::PROBLEMS_NONE ?>;
 
-		for (const field of this.#form.querySelectorAll('.field-order-by, .field-problems-only')) {
+		// Ordering only affects the host list (it floats the worst hosts above the host
+		// limit). In groups-only mode no hosts are rendered and the host limit is skipped,
+		// so the row hides. Problems-only stays: it decides which hosts quality a group.
+		for (const field of this.#form.querySelectorAll('.field-order-by')) {
+			field.style.display = show_host_groups_only ? 'none' : '';
+			for (const input of field.querySelectorAll('input')) {
+				input.disabled = problems_none || show_host_groups_only;
+			}
+		}
+
+		for (const field of this.#form.querySelectorAll('.field-problems-only')) {
 			for (const input of field.querySelectorAll('input')) {
 				input.disabled = problems_none;
 			}
